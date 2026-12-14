@@ -14,6 +14,12 @@ from test_binary_match import reference, write_catalog
 from test_binary_metadata import elf_with_symbols, encoded_version, x86_return
 
 
+@pytest.fixture
+def code_catalog(tmp_path):
+    # These cases test metadata and reporting; packaged-profile checks are separate.
+    return write_catalog(tmp_path, [reference(machine=62)])
+
+
 @pytest.mark.parametrize(
     ("version", "status", "exit_code"),
     [
@@ -26,8 +32,9 @@ from test_binary_metadata import elf_with_symbols, encoded_version, x86_return
         ((2, 0, 0), "unknown", 3),
     ],
 )
-def test_reported_versions_warn_but_never_clear_binaries(tmp_path, version, status, exit_code):
-    catalog = write_catalog(tmp_path, [reference(machine=62, salt=b"metadata-only")])
+def test_reported_versions_warn_but_never_clear_binaries(
+    tmp_path, code_catalog, version, status, exit_code
+):
     target = tmp_path / "libbrotli.so"
     target.write_bytes(
         elf_with_symbols(
@@ -41,7 +48,7 @@ def test_reported_versions_warn_but_never_clear_binaries(tmp_path, version, stat
                 [
                     str(target),
                     "--code-references",
-                    str(catalog),
+                    str(code_catalog),
                     "--no-flirt",
                     "--no-xrefs",
                     "--json",
@@ -63,14 +70,13 @@ def test_reported_versions_warn_but_never_clear_binaries(tmp_path, version, stat
         assert "reports Brotli" in text
         assert "backport" in text
         assert "Possible vulnerable Brotli source" not in text
-    result = run_scan(target, "--code-references", catalog)
+    result = run_scan(target, "--code-references", code_catalog)
     binary = json.loads(result.stdout)["findings"][0]
     assert binary["patch_status"] == ("not_assessed" if status == "unknown" else status)
     assert binary["decoder_metadata"] == finding["evidence"]["decoder_metadata"]
 
 
-def test_imported_version_does_not_warn_as_embedded(tmp_path):
-    catalog = write_catalog(tmp_path, [reference(machine=62, salt=b"metadata-only")])
+def test_imported_version_does_not_warn_as_embedded(tmp_path, code_catalog):
     target = tmp_path / "consumer.so"
     target.write_bytes(
         elf_with_symbols(
@@ -79,7 +85,7 @@ def test_imported_version_does_not_warn_as_embedded(tmp_path):
             [{"name": "BrotliDecoderVersion", "index": 0}],
         )
     )
-    result = run_scan(target, "--code-references", catalog)
+    result = run_scan(target, "--code-references", code_catalog)
     finding = json.loads(result.stdout)["findings"][0]
     assert finding["patch_status"] == "not_assessed"
     assert finding["linkage"] == "decoder_import"
@@ -88,10 +94,9 @@ def test_imported_version_does_not_warn_as_embedded(tmp_path):
 
 @pytest.mark.parametrize(("patch", "exit_code"), [(0, 1), (1, 3)])
 def test_metadata_work_limit_records_gap_and_preserves_partial_evidence(
-    tmp_path, monkeypatch, patch, exit_code
+    tmp_path, code_catalog, monkeypatch, patch, exit_code
 ):
     code = x86_return(encoded_version(1, 2, patch))
-    catalog = write_catalog(tmp_path, [reference(machine=62, salt=b"metadata-only")])
     target = tmp_path / "libbrotli.so"
     target.write_bytes(
         elf_with_symbols(
@@ -115,7 +120,7 @@ def test_metadata_work_limit_records_gap_and_preserves_partial_evidence(
                 [
                     str(target),
                     "--code-references",
-                    str(catalog),
+                    str(code_catalog),
                     "--no-flirt",
                     "--no-xrefs",
                     "--json",
