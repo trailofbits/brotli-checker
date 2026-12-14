@@ -30,6 +30,12 @@ releases. Only `tests/known_answers/{CMakeLists.txt,answers.json}` is committed;
 downloaded dependencies and build metadata stay in the ignored `.deps/` folder.
 Their known scan answers cover pristine and modified vulnerable/fixed sources.
 The ordinary offline suite skips these cases until dependencies are populated.
+
+To check error-string backport indicators against hardened shared libraries
+built from all six releases, run
+`BROTLI_TEST_SOURCES=tests/known_answers/.deps uv run --locked pytest tests/test_binary_backports.py --no-cov`.
+This compiles trusted sources with the local `cc` and never executes the output.
+
 CI runs one mutation shard per scanner module, then checks disjoint reports
 and complete module coverage at a single aggregate gate. Branch pushes are
 checked through pull requests; main pushes are checked directly, avoiding
