@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Upgrade source discovery to Trailmark 0.10.0, including its C-family node IDs
+  and resolved Undici fetch aliases. Refresh stored C-family IDs and configured
+  entrypoints when upgrading.
+- Refresh the remaining compatible locked dependencies and pin CI to uv
+  0.13.15 and Node 24.24.0.
 - Report complete block-switch error-string sets alongside decoder tables as
   possible backport evidence, with offsets, mapping scope, and specific review
   guidance. Preserve version warnings and affected-copy precedence; error-code

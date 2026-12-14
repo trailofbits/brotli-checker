@@ -1,6 +1,6 @@
 # Contributing
 
-Use Python 3.12–3.15 and [uv](https://docs.astral.sh/uv/) 0.13.5 or later. The
+Use Python 3.12–3.15 and [uv](https://docs.astral.sh/uv/) 0.13.15 or later. The
 scanner itself uses only the standard library; source discovery uses pinned
 Trailmark. Development, security, and mutation tools are separate locked groups.
 
@@ -237,7 +237,7 @@ them.
 
 - **Node:** `make verify-node-fetch` checks built-in fetch, including an identity
   header and redirect, and records calls to Node's Brotli wrapper. Use a runtime
-  that provides built-in fetch; CI uses Node 24.22.1.
+  that provides built-in fetch; CI uses Node 24.24.0.
 - **Electron:** use an independently obtained, checksum-verified runtime embedding
   Node 24.5 or newer, with OpenSSL on PATH:
 
