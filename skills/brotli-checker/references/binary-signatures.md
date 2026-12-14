@@ -65,6 +65,34 @@ They neither override affected code evidence nor convert a reported fixed
 version into a fixed binary. The report explicitly distinguishes this case from
 generic unrecognized binaries and weak string clues.
 
+## Backport indicators
+
+When decoder tables are recognized, `recognition.backport_markers` records a
+complete set of NUL-delimited error strings: `BLOCK_SWITCH`,
+`EXUBERANT_META_NIBBLE`, `BLOCK_LENGTH_1`, and `BLOCK_LENGTH_2`. Brotli 1.0.x
+uses these bare names; 1.1+ prefixes each with `_ERROR_FORMAT_`. A set must use
+one format throughout. The error-code lists and `BrotliDecoderErrorString` in
+the six checksum-pinned upstream source fixtures establish these spellings:
+the block-switch entry is absent in 1.0.9/1.1.0/1.2.0 and present in
+1.0.10/1.1.1/1.2.1. See the fixed
+[1.0.x implementation](https://github.com/google/brotli/blob/3646606894cd8b8c75d79a569b6c95a33c699d63/c/dec/decode.c)
+and [1.2.x error codes](https://github.com/google/brotli/blob/db24a98aed38a16de78cc05ca15cdd8dc2a0d92d/c/include/brotli/decode.h).
+
+Markers carry byte sizes, file offsets, and ELF addresses under the same mapping
+and work limits as table recognition. They help distinguish a possible backport
+whose version constant still predates the upstream fix. Reports give that case
+specific backport-verification guidance. **The version warning still exits 1.**
+
+These are error-code metadata, not code-fix evidence. Strings can survive a
+partial backport, appear as unused data, or belong to another decoder copy.
+Even a complete set and decoder tables in one file do not establish that the
+strings share one error table or identify the implementation that runs. They
+never override affected code, clear another copy, or establish fixed patch
+status. Missing strings do not prove the fix is absent; linker GC or a different
+implementation can omit them. PE/Mach-O/Wasm markers retain file-content-only
+scope. Verify exact vendor provenance or inspect the block-switch control flow
+and error propagation before treating a backport as fixed.
+
 ## Follow-up analysis
 
 1. Preserve the artifact hash, table offsets, mapping scope, and addresses.

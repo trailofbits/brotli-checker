@@ -1,6 +1,6 @@
 """Compiler-independent decoder data recognition, not patch or execution proof.
 
-Tables derived from Google Brotli v1.2.1 c/dec/decode.c and c/dec/prefix.c.
+Tables and error strings derived from reviewed Google Brotli releases.
 See references/BROTLI-LICENSE and references/binary-signatures.md.
 """
 
@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 import struct
 from bisect import bisect_right
+from heapq import merge
 from typing import TYPE_CHECKING
 
 from brotli_binary_data import normalize_ranges
@@ -25,6 +26,20 @@ CODE_LENGTH_TABLES = {
     "code_length_order": bytes((1, 2, 3, 4, 0, 5, 17, 6, 16, 7, 8, 9, 10, 11, 12, 13, 14, 15)),
     "code_length_lengths": bytes((2, 2, 2, 3, 2, 2, 2, 4, 2, 2, 2, 3, 2, 2, 2, 4)),
     "code_length_values": bytes((0, 4, 3, 2, 0, 4, 3, 1, 0, 4, 3, 2, 0, 4, 3, 5)),
+}
+ERROR_STRING_SETS = {
+    "prefixed": {
+        "error_prefixed_block_switch": b"\0_ERROR_FORMAT_BLOCK_SWITCH\0",
+        "error_prefixed_meta_nibble": b"\0_ERROR_FORMAT_EXUBERANT_META_NIBBLE\0",
+        "error_prefixed_block_length_1": b"\0_ERROR_FORMAT_BLOCK_LENGTH_1\0",
+        "error_prefixed_block_length_2": b"\0_ERROR_FORMAT_BLOCK_LENGTH_2\0",
+    },
+    "legacy": {
+        "error_legacy_block_switch": b"\0BLOCK_SWITCH\0",
+        "error_legacy_meta_nibble": b"\0EXUBERANT_META_NIBBLE\0",
+        "error_legacy_block_length_1": b"\0BLOCK_LENGTH_1\0",
+        "error_legacy_block_length_2": b"\0BLOCK_LENGTH_2\0",
+    },
 }
 OTHER_BINARY_MAGICS = (
     b"MZ",
@@ -67,15 +82,29 @@ def command_table(byteorder: str) -> bytes:
     return b"".join(rows)
 
 
+ERROR_SIGNATURES = {
+    name: value for strings in ERROR_STRING_SETS.values() for name, value in strings.items()
+}
 SIGNATURES = {
     **CODE_LENGTH_TABLES,
     "command_lut_le": command_table("<"),
     "command_lut_be": command_table(">"),
+    **ERROR_SIGNATURES,
 }
 ANCHORS = re.compile(
     b"|".join(
         b"(?P<" + name.encode() + b">" + re.escape(value[:ANCHOR_BYTES]) + b")"
         for name, value in SIGNATURES.items()
+        if name not in ERROR_SIGNATURES
+    )
+)
+# Text anchors skip zero padding efficiently and leave shared NULs unconsumed.
+# Full signature verification below still requires both NUL boundaries.
+ERROR_ANCHORS = re.compile(
+    b"|".join(
+        # A literal before the group enables the regex's first-byte search filter.
+        re.escape(value[1:2]) + b"(?P<" + name.encode() + b">" + re.escape(value[2:-1]) + b")"
+        for name, value in ERROR_SIGNATURES.items()
     )
 )
 
@@ -87,7 +116,9 @@ def scan_tables(data: Buffer, ranges: list[tuple[int, int]]) -> tuple[dict, bool
     for start, end in union:
         for position in range(start, end, CHUNK_BYTES):
             chunk = data[position : min(end, position + CHUNK_BYTES + ANCHOR_BYTES - 1)]
-            for match in ANCHORS.finditer(chunk):
+            for match in merge(
+                ANCHORS.finditer(chunk), ERROR_ANCHORS.finditer(chunk), key=lambda row: row.start()
+            ):
                 if match.start() >= CHUNK_BYTES:
                     continue
                 name = match.lastgroup or ""
@@ -97,7 +128,7 @@ def scan_tables(data: Buffer, ranges: list[tuple[int, int]]) -> tuple[dict, bool
                 if candidates > MAX_CANDIDATES:
                     return found, True
                 signature = SIGNATURES[name]
-                offset = position + match.start()
+                offset = position + match.start() - int(name in ERROR_SIGNATURES)
                 owner = bisect_right(starts, offset) - 1
                 if (
                     owner >= 0
@@ -109,7 +140,13 @@ def scan_tables(data: Buffer, ranges: list[tuple[int, int]]) -> tuple[dict, bool
 
 
 def recognize_decoder_data(data: Buffer) -> dict:
-    result = {"status": "not_detected", "scope": "none", "matches": [], "limited": False}
+    result = {
+        "status": "not_detected",
+        "scope": "none",
+        "matches": [],
+        "backport_markers": [],
+        "limited": False,
+    }
     if data.startswith(b"\x7fELF"):
         try:
             _, ranges = file_backed_ranges(data)
@@ -129,9 +166,15 @@ def recognize_decoder_data(data: Buffer) -> dict:
     accepted = [value for name, value in found.items() if name.startswith("command_lut_")]
     if CODE_LENGTH_TABLES.keys() <= found.keys():
         accepted.extend(found[name] for name in CODE_LENGTH_TABLES)
+    markers = [
+        found[name]
+        for strings in ERROR_STRING_SETS.values()
+        if accepted and strings.keys() <= found.keys()
+        for name in strings
+    ]
     if result["scope"] == "elf_load_segments" and accepted:
         segments = list(program_headers(data, elf_header(data)))
-        for row in accepted:
+        for row in [*accepted, *markers]:
             row["virtual_addresses"] = sorted(
                 {
                     virtual + row["file_offset"] - start
@@ -145,6 +188,7 @@ def recognize_decoder_data(data: Buffer) -> dict:
         **result,
         "status": "decoder_tables_detected" if accepted else "not_detected",
         "matches": accepted,
+        "backport_markers": markers,
         "limited": limited,
         "reason": "Decoder table signatures identify data, not patch state or executable use."
         if not limited

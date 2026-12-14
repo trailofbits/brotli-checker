@@ -318,14 +318,12 @@ def binary_indicators(data: Buffer) -> list[str]:
     overlap = max(map(len, BINARY_SYMBOLS)) - 1
     for start, size in ranges:
         tail = b""
-        position = start
         stop = start + size
-        while position < stop:
+        for position in range(start, stop, INDICATOR_CHUNK_BYTES):
             chunk = data[position : min(position + INDICATOR_CHUNK_BYTES, stop)]
             candidate = tail + chunk
             found.update(match.group() for match in BINARY_INDICATOR_PATTERN.finditer(candidate))
             tail = candidate[-overlap:]
-            position += len(chunk)
     return [symbol.decode("ascii") for symbol in BINARY_SYMBOLS if symbol in found]
 
 
@@ -386,6 +384,32 @@ def version_finding(path: str, minimum: str, evidence: dict, *, fixed: bool) -> 
     )
 
 
+def optional_flirt_assessment(
+    data: Buffer, catalog: FlirtCatalog | None, recognition: dict
+) -> FlirtAssessment:
+    if catalog is None:
+        return {
+            "status": "not_requested",
+            "matches": [],
+            "gaps": [],
+            "limitations": [],
+            "ambiguous_matches": [],
+        }
+    if data.startswith(b"\x7fELF"):
+        return match_flirt(data, catalog)
+    return {
+        "status": "not_applicable",
+        "matches": [],
+        "gaps": ["FLIRT executable mapping is unsupported for this non-ELF binary."]
+        if recognition["scope"] != "none"
+        else [],
+        "ambiguous_matches": [],
+        "limitations": [
+            "FLIRT function recognition currently requires mapped ELF executable ranges."
+        ],
+    }
+
+
 def assess_binary(  # noqa: C901 -- Ordered evidence precedence is intentionally explicit.
     data: Buffer, references: list[CodeReference], flirt_catalog: FlirtCatalog | None = None
 ) -> dict:
@@ -397,29 +421,7 @@ def assess_binary(  # noqa: C901 -- Ordered evidence precedence is intentionally
     )
     metadata = decoder_metadata(data) if is_elf else {}
     recognition = recognize_decoder_data(data)
-    flirt: FlirtAssessment = {
-        "status": "not_requested",
-        "matches": [],
-        "gaps": [],
-        "limitations": [],
-        "ambiguous_matches": [],
-    }
-    if flirt_catalog is not None:
-        flirt = (
-            match_flirt(data, flirt_catalog)
-            if is_elf
-            else {
-                "status": "not_applicable",
-                "matches": [],
-                "gaps": ["FLIRT executable mapping is unsupported for this non-ELF binary."]
-                if recognition["scope"] != "none"
-                else [],
-                "ambiguous_matches": [],
-                "limitations": [
-                    "FLIRT function recognition currently requires mapped ELF executable ranges."
-                ],
-            }
-        )
+    flirt = optional_flirt_assessment(data, flirt_catalog, recognition)
     versions = metadata.get("versions", [])
     for version in versions:
         rule = assess_version("brotli", version["version"])
@@ -462,6 +464,11 @@ def assess_binary(  # noqa: C901 -- Ordered evidence precedence is intentionally
         reason = (
             "Statically read decoder version precedes the upstream fix. Update or verify a "
             "vendor backport; version evidence does not prove the code is vulnerable."
+        )
+    if recognition["backport_markers"]:
+        reason += (
+            " Block-switch error strings suggest a possible backport; they do not prove "
+            "the control-flow fix or identify which decoder copy uses them."
         )
     return {
         "kind": kind,
@@ -1206,6 +1213,11 @@ def explain_possible(item: dict) -> dict:
         affected = [v for v in versions if v["upstream_status"] == "potentially_vulnerable"]
         labels = ", ".join(sorted({v["version"] for v in affected}))
         fixes = ", ".join(sorted({v["fixed_branch_version"] for v in affected}))
+        if evidence.get("recognition", {}).get("backport_markers"):
+            return {
+                **explain_backport(),
+                "result": f"Embedded decoder reports Brotli {labels}; possible backport found",
+            }
         return {
             "result": f"Embedded decoder reports Brotli {labels}; update review needed",
             "next_action": (
@@ -1235,6 +1247,18 @@ def explain_possible(item: dict) -> dict:
     }
 
 
+def explain_backport() -> dict:
+    return {
+        "result": "Brotli block-switch error strings found; possible backport",
+        "next_action": (
+            "Verify the vendor patch for this exact artifact and review block-switch error "
+            "propagation. The new error-code strings can survive a partial backport or belong "
+            "to another copy; they do not prove fixed code. Version warnings and affected "
+            "findings still apply."
+        ),
+    }
+
+
 def explain_source_warning(item: dict) -> dict:
     if item["evidence"].get("issue_relation") == "analogous_independent_implementation":
         return {
@@ -1255,7 +1279,7 @@ def explain_source_warning(item: dict) -> dict:
     }
 
 
-def explain_finding(item: dict) -> dict:  # noqa: PLR0911 -- Explicit per-evidence guidance.
+def explain_finding(item: dict) -> dict:
     status = item["patch_status"]
     if status in {"vulnerable_code_match", "mixed_code_matches", "fixed_code_match"}:
         return {
@@ -1288,6 +1312,12 @@ def explain_finding(item: dict) -> dict:  # noqa: PLR0911 -- Explicit per-eviden
                 "additional Brotli copies bundled inside it."
             ),
         }
+    return explain_unresolved_binary(item)
+
+
+def explain_unresolved_binary(item: dict) -> dict:
+    if item["evidence"].get("recognition", {}).get("backport_markers"):
+        return explain_backport()
     if item["kind"] == "decoder_import_candidate":
         return {
             "result": "Brotli decoder imported from another library",
@@ -1586,10 +1616,33 @@ def fixed_summary(statuses: set[str]) -> dict:
     }
 
 
+def backport_warning_summary(findings: list[dict]) -> dict:
+    warnings = [item for item in findings if item["patch_status"] in WARNING]
+    if not warnings or any(
+        item["kind"] != "binary_version_candidate"
+        or not item["evidence"].get("recognition", {}).get("backport_markers")
+        for item in warnings
+    ):
+        return {}
+    return {
+        "status": "needs_attention",
+        "title": "Possible Brotli backport needs verification",
+        "meaning": (
+            "Old decoder versions coexist with block-switch error strings added by the fix. "
+            "This suggests a backport, but does not establish the code change or cover other "
+            "decoder copies. The version warning remains."
+        ),
+        "next_steps": [
+            "Verify the vendor patch for each exact artifact and review error propagation.",
+            "Check other copies and coverage gaps separately.",
+        ],
+    }
+
+
 def summarize(report: dict) -> dict:
     findings = report["findings"]
     statuses = {item["patch_status"] for item in findings}
-    attention = attention_summary(statuses)
+    attention = backport_warning_summary(findings) or attention_summary(statuses)
     if attention:
         return attention
     if any(item["evidence"].get("support_status") == "end_of_life" for item in findings):
