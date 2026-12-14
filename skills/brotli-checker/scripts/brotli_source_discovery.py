@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.12,<3.16"
-# dependencies = ["trailmark==0.7.0"]
+# dependencies = ["trailmark==0.10.0"]
 # ///
 """Collect Trailmark source-call evidence for an agent's Brotli investigation."""
 

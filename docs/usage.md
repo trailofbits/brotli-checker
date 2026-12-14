@@ -159,10 +159,14 @@ uv run --script skills/brotli-checker/scripts/brotli_source_discovery.py \
   /path/to/source > discovery.json
 ```
 
-The script pins Trailmark 0.7.0. First use may download its dependencies and
+The script pins Trailmark 0.10.0. First use may download its dependencies and
 parser grammars. It parses source without importing or executing the target.
 Choose a relevant source subtree: limits bound caller traversal and output,
 not initial parsing. Keep output outside the inspected tree.
+
+When upgrading to Trailmark 0.10, refresh stored C-family node IDs and configured
+entrypoints. IDs now include escaped filename extensions: `app:serve` becomes
+`app\.c:serve` for `app.c`. Use TOML literal strings for IDs containing backslashes.
 
 JSON includes candidate callsites, caller nodes and edges, entrypoint tags,
 resolution/confidence, parser diagnostics, and truncation. Follow these locations
