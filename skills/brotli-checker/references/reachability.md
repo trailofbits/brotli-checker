@@ -23,9 +23,13 @@ uv run --script scripts/brotli_source_discovery.py /absolute/source > discovery.
 ```
 
 Run from the installed skill directory with trusted uv. This pins Trailmark
-0.7.0; first use can download its dependencies and parser grammars. It reads
+0.10.0; first use can download its dependencies and parser grammars. It reads
 source without executing the target. Select a focused source subtree because
 initial parsing and indexing are not bounded by the output limits.
+
+After upgrading to 0.10, refresh stored C-family IDs and configured entrypoints.
+For `app.c`, `app:serve` becomes `app\.c:serve`; use TOML literal strings for IDs
+containing backslashes.
 
 For patch review in a Brotli source tree, add `--language c` and repeated
 `--symbol` options for `DecodeLiteralBlockSwitchInternal`,

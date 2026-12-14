@@ -7,12 +7,21 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import runpy
 import struct
 import sys
 from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
+
+from build_flirt_references import (
+    FunctionPattern,
+    header_digest,
+    render_pat,
+    resolve_ambiguities,
+    reviewed_sources,
+    strong_pattern,
+    write_catalog,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills/brotli-checker/scripts"))
@@ -32,12 +41,6 @@ from brotli_debug_companions import (  # noqa: E402
     verify_pdb_symbol_export,
 )
 
-ELF_BUILDER = runpy.run_path(str(ROOT / "scripts/build_flirt_references.py"))
-FunctionPattern = ELF_BUILDER["FunctionPattern"]
-resolve_ambiguities = ELF_BUILDER["resolve_ambiguities"]
-render_pat = ELF_BUILDER["render_pat"]
-strong_pattern = ELF_BUILDER["strong_pattern"]
-write_catalog = ELF_BUILDER["write_catalog"]
 MAX_OBJECT_BYTES = 512 * 1024 * 1024
 MAX_SYMBOL_EVIDENCE_BYTES = 64 * 1024 * 1024
 MAX_SECTIONS = 65_536
@@ -330,7 +333,7 @@ def _patterns(
                 section_code[start : start + size],
                 bytes(section_mask[start : start + size]),
             )
-            if ELF_BUILDER["strong_pattern"](pattern):
+            if strong_pattern(pattern):
                 patterns.append(pattern)
     if not patterns:
         raise ValueError("Native object contains no strong patch-bearing function patterns")
@@ -478,7 +481,7 @@ def _postlink_group(  # noqa: PLR0913, PLR0917
     }
     source = tree / "c/dec/decode.c"
     source_sha256 = hashlib.sha256(source.read_bytes()).hexdigest()
-    sources = ELF_BUILDER["reviewed_sources"]()
+    sources = reviewed_sources()
     if source_sha256 not in sources:
         raise ValueError(f"Unreviewed decoder source: {source_sha256}")
     linked_sha256 = sha256_data(binary)
@@ -505,7 +508,7 @@ def _postlink_group(  # noqa: PLR0913, PLR0917
         "byteorder": "little",
         "source_sha256": source_sha256,
         "object_sha256": hashlib.sha256(object_data).hexdigest(),
-        "headers_sha256": ELF_BUILDER["header_digest"](tree),
+        "headers_sha256": header_digest(tree),
         "source": sources[source_sha256]["sources"][0]["url"],
         "source_state": sources[source_sha256]["state"],
         "compiler": compiler,
@@ -613,7 +616,7 @@ def group_for_object(
     patterns = [item for item in patterns if item.name in names]
     source = tree / "c/dec/decode.c"
     source_sha256 = hashlib.sha256(source.read_bytes()).hexdigest()
-    sources = ELF_BUILDER["reviewed_sources"]()
+    sources = reviewed_sources()
     if source_sha256 not in sources:
         raise ValueError(f"Unreviewed decoder source: {source_sha256}")
     functions = {
@@ -640,7 +643,7 @@ def group_for_object(
         "byteorder": "little",
         "source_sha256": source_sha256,
         "object_sha256": hashlib.sha256(data).hexdigest(),
-        "headers_sha256": ELF_BUILDER["header_digest"](tree),
+        "headers_sha256": header_digest(tree),
         "source": sources[source_sha256]["sources"][0]["url"],
         "source_state": sources[source_sha256]["state"],
         "compiler": compiler,
@@ -770,7 +773,7 @@ def main() -> int:
                     groups.append(group)
         else:
             raise ValueError("--linked-binary requires PDB or dSYM symbol evidence")
-        ELF_BUILDER["write_catalog"](args.output, args.pat_output, render_pat(patterns), groups)
+        write_catalog(args.output, args.pat_output, render_pat(patterns), groups)
     except (OSError, UnicodeDecodeError, ValueError) as error:
         parser.error(str(error))
     return 0

@@ -2,12 +2,26 @@
 
 ## Unreleased
 
+- Validate report-derived baseline evidence before comparison and fail-policy
+  evaluation. Enforce Docker/OCI expansion, layer, and member budgets across all
+  images in an archive.
 - Add explicit optional FLIRT function recognition with a reproducible, hash-bound
   Brotli PAT corpus, full-function masked verification, ambiguity handling, and
   bounded sparse executable-range scanning. Function identity remains separate
   from patch state; unavailable requested backends produce coverage gaps.
 - Add trusted ELF-object FLIRT generation/merge tooling, provenance and collision
   checks, real-backend tests, and a prioritized defensive extension roadmap.
+- Upgrade source discovery to Trailmark 0.10.0, including its C-family node IDs
+  and resolved Undici fetch aliases. Refresh stored C-family IDs and configured
+  entrypoints when upgrading.
+- Refresh the remaining compatible locked dependencies and pin CI to uv
+  0.13.15 and Node 24.24.0.
+- Report complete block-switch error-string sets alongside decoder tables as
+  possible backport evidence, with offsets, mapping scope, and specific review
+  guidance. Preserve version warnings and affected-copy precedence; error-code
+  metadata does not establish the control-flow fix.
+- Update locked filelock to 4.3.0 to resolve the dependency audit failure, and
+  incorporate the pending development-tool and SHA-pinned Actions updates.
 
 ## [0.3.0] - 2026-10-27
 

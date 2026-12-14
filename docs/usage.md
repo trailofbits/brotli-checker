@@ -160,10 +160,14 @@ uv run --script skills/brotli-checker/scripts/brotli_source_discovery.py \
   /path/to/source > discovery.json
 ```
 
-The script pins Trailmark 0.7.0. First use may download its dependencies and
+The script pins Trailmark 0.10.0. First use may download its dependencies and
 parser grammars. It parses source without importing or executing the target.
 Choose a relevant source subtree: limits bound caller traversal and output,
 not initial parsing. Keep output outside the inspected tree.
+
+When upgrading to Trailmark 0.10, refresh stored C-family node IDs and configured
+entrypoints. IDs now include escaped filename extensions: `app:serve` becomes
+`app\.c:serve` for `app.c`. Use TOML literal strings for IDs containing backslashes.
 
 JSON includes candidate callsites, caller nodes and edges, entrypoint tags,
 resolution/confidence, parser diagnostics, and truncation. Follow these locations
@@ -216,6 +220,14 @@ offsets (and ELF virtual addresses), not a patch verdict. The main scanner
 reports "Brotli decoder tables detected; patch review required" and retains exit
 3 unless stronger affected evidence applies. A nonmatch is not proof of absence.
 See [stable signatures and their validation](../skills/brotli-checker/references/binary-signatures.md).
+
+`recognition.backport_markers` records complete sets of block-switch error
+strings introduced with the fix, in the 1.0.x or 1.1+ spelling. These can flag
+a possible vendor backport despite an old decoder version. Reports then show
+"Possible Brotli backport needs verification"; the version warning retains exit
+1. Strings alone cannot prove the control-flow fix or clear other copies.
+Use the recorded offsets to inspect error propagation and verify vendor build
+records. Missing markers do not prove that a build is affected.
 
 ELF signatures are restricted to load segments. PE/Mach-O/Wasm signatures use
 validated loader data ranges or data initializers, with independent universal

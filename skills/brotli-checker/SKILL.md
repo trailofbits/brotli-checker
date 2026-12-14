@@ -131,6 +131,14 @@ already applies. A reported fixed version is metadata only and never clears the
 binary. Code-reference matches remain code-identity evidence; metadata does not
 upgrade an unmatched binary to `fixed_code_match`.
 
+Complete block-switch error-string sets appear as `recognition.backport_markers`
+alongside decoder-table evidence. They distinguish a possible vendor backport
+with an old version constant and trigger backport-verification guidance. The
+version warning retains exit 1: strings can reflect a partial fix or another
+copy, and do not establish the control-flow change. Verify exact vendor records
+or review block-switch error propagation. Missing markers do not prove absence
+of the fix. See [backport indicators](references/binary-signatures.md#backport-indicators).
+
 For `decoder_import_candidate`, statically inspect the importer and every
 in-scope provider candidate before triage. Use a trusted `readelf` to record
 `DT_NEEDED`, `DT_RPATH`/`DT_RUNPATH`, and undefined decoder symbols, then scan the

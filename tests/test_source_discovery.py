@@ -510,8 +510,8 @@ def test_real_c_parser_finds_decoder_chain_and_main(tmp_path):
     result = collect(discovery.load_graph(str(tmp_path), "c"))
     assert result["candidate_count"] == 1
     assert result["candidates"][0]["call"]["location"]["start_line"] == 2
-    assert result["neighborhood"]["caller_depths"] == {"app:wrapper": 0, "app:main": 1}
-    assert result["neighborhood"]["entrypoints"][0]["node_id"] == "app:main"
+    assert result["neighborhood"]["caller_depths"] == {r"app\.c:wrapper": 0, r"app\.c:main": 1}
+    assert result["neighborhood"]["entrypoints"][0]["node_id"] == r"app\.c:main"
     assert result["coverage"]["source_file_counts"] == {"c": 1}
 
 
@@ -529,18 +529,21 @@ def test_real_js_parser_preserves_global_shadowing_aliases_callbacks_and_blind_s
     (tmp_path / "app.js").write_text(source)
     graph = discovery.load_graph(str(tmp_path), "javascript")
     result = collect(graph)
-    assert result["candidate_count"] == 3
+    assert result["candidate_count"] == 4
     assert [
         row["call"]["location"]["start_line"]
         for row in result["candidates"]
         if row["symbol"] == "fetch"
-    ] == [3, 4]
+    ] == [3, 4, 8]
+    alias = next(row for row in result["candidates"] if row["call"]["source"] == "app:aliasCall")
+    assert alias["symbol"] == "fetch"
+    assert alias["call"]["attributes"]["import_binding"] is True
     assert not any(
         "localCall" in row["call"]["source"] or "parameterCall" in row["call"]["source"]
         for row in result["candidates"]
     )
     assert any(row["attributes"].get("deferred") for row in result["neighborhood"]["calls"])
-    aliases = discovery.discover(graph, "0.7.0", discovery.Limits(), ("download",))
+    aliases = discovery.discover(graph, trailmark.__version__, discovery.Limits(), ("download",))
     assert aliases["candidate_count"] == 4
     assert not any(row["call"]["location"]["start_line"] == 10 for row in aliases["candidates"])
     assert result["parse_diagnostics"] == []
@@ -577,9 +580,11 @@ def test_real_empty_directory_and_configured_entrypoint(tmp_path):
     )
     settings = tmp_path / ".trailmark"
     settings.mkdir()
+    configured_id = r"app\.c:serve"
     (settings / "entrypoints.toml").write_text(
-        '[[entrypoint]]\nnode = "app:serve"\nkind = "api"\n'
+        f"[[entrypoint]]\nnode = '{configured_id}'\nkind = \"api\"\n"
         'trust = "untrusted_external"\ndescription = "Configured fixture"\n'
     )
     result = collect(discovery.load_graph(str(tmp_path), "c"))
+    assert result["neighborhood"]["entrypoints"][0]["node_id"] == configured_id
     assert result["neighborhood"]["entrypoints"][0]["description"] == "Configured fixture"

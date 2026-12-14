@@ -135,14 +135,18 @@ class _CapstoneRow(Protocol):
 class _CapstoneDecoder(Protocol):
     detail: bool
 
-    def disasm(self, code: bytes, address: int) -> Iterable[_CapstoneRow]: ...
+    def disasm(self, code: bytes, address: int, /) -> Iterable[_CapstoneRow]: ...
 
 
 class _CapstoneModule(Protocol):
     __name__: str
     __version__: str
-    CS_ARCH_X86: int
-    CS_MODE_64: int
+
+    @property
+    def CS_ARCH_X86(self) -> int: ...  # noqa: N802
+
+    @property
+    def CS_MODE_64(self) -> int: ...  # noqa: N802
 
     def Cs(self, architecture: int, mode: int, /) -> _CapstoneDecoder: ...  # noqa: N802
 
@@ -1373,12 +1377,14 @@ def _decode_aarch64(builder: _GraphBuilder) -> None:  # noqa: C901, PLR0912
                         address + immediate,
                         call=word & 0xFC000000 == AARCH64_BL,
                     )
-                elif word & 0xFFFFFC1F in (AARCH64_BR, AARCH64_BLR):
-                    if builder.function_at(offset, 4) is not None:
-                        builder.gaps.add(
-                            "unresolved_indirect_transfer",
-                            "AArch64 indirect branch/call target is unresolved",
-                        )
+                elif (
+                    word & 0xFFFFFC1F in (AARCH64_BR, AARCH64_BLR)
+                    and builder.function_at(offset, 4) is not None
+                ):
+                    builder.gaps.add(
+                        "unresolved_indirect_transfer",
+                        "AArch64 indirect branch/call target is unresolved",
+                    )
                 if pending_adrp is not None and pending_adrp[2] + 4 <= address:
                     pending_adrp = None
 
@@ -1459,13 +1465,12 @@ def _decode_thumb_instruction(
     elif first & 0xF800 in (0x4800, 0xA000):
         target = ((address + 4) & ~3) + ((first & 0xFF) << 2)
         _add_data_reference(builder, offset, address, target, instruction_size=2)
-    elif first & 0xFF87 == 0x4700:
-        if builder.function_at(offset, 2) is not None:
-            builder.gaps.add(
-                "unresolved_indirect_transfer",
-                "Thumb register branch/call target is unresolved",
-                offset,
-            )
+    elif first & 0xFF87 == 0x4700 and builder.function_at(offset, 2) is not None:
+        builder.gaps.add(
+            "unresolved_indirect_transfer",
+            "Thumb register branch/call target is unresolved",
+            offset,
+        )
 
 
 def _record_arm_mov_reference(
@@ -1980,12 +1985,13 @@ def _decode_x86(  # noqa: C901, PLR0912
                     instruction.address + len(raw) + int.from_bytes(raw[1:], "little", signed=True)
                 )
                 _add_direct_branch(builder, offset, len(raw), target, call=False)
-        elif mnemonic in X86_CALLS | X86_JUMPS:
-            if builder.function_at(offset, len(raw)) is not None:
-                builder.gaps.add(
-                    "unresolved_indirect_transfer",
-                    "x86-64 indirect or unsupported branch target is unresolved",
-                )
+        elif (
+            mnemonic in X86_CALLS | X86_JUMPS and builder.function_at(offset, len(raw)) is not None
+        ):
+            builder.gaps.add(
+                "unresolved_indirect_transfer",
+                "x86-64 indirect or unsupported branch target is unresolved",
+            )
         if instruction.pc_relative_targets:
             for target in instruction.pc_relative_targets:
                 _add_data_reference(

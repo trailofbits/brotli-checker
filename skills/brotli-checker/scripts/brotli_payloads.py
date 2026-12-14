@@ -911,23 +911,29 @@ def _spool_layer(
     return PayloadMember(member.name, len(expanded), expanded, metadata={"expanded": True})
 
 
+@dataclass
+class _OciBudget:
+    expanded_bytes: int
+    members: int
+    member_bytes: int
+    layers: int
+
+
 def _apply_indexed_layers(
-    layers: list[tuple[str, PayloadMember, str]], limits: PayloadLimits
+    layers: list[tuple[str, PayloadMember, str]], limits: PayloadLimits, budget: _OciBudget
 ) -> OciFilesystem:
     visible: dict[str, PayloadMember] = {}
     history: list[dict[str, Any]] = []
     gaps: list[str] = []
-    total = count = 0
     for layer_index, (layer_id, layer, _media_type) in enumerate(layers):
-        entries, layer_gaps = _index_tar_member(layer, limits, allow_nonregular=True)
+        remaining = PayloadLimits(budget.members, limits.max_member_bytes, budget.member_bytes)
+        entries, layer_gaps = _index_tar_member(layer, remaining, allow_nonregular=True)
+        budget.members -= len(entries) + len(layer_gaps)
+        budget.member_bytes -= sum(member.size for member in entries.values())
         gaps.extend(f"Layer {layer_id}: {gap}" for gap in layer_gaps)
         whiteouts = []
         additions = []
         for name, member in entries.items():
-            count += 1
-            total += member.size
-            if count > limits.max_members or total > limits.max_total_bytes:
-                raise PayloadError("OCI aggregate layer member budget reached")
             path = PurePosixPath(name)
             if path.name == ".wh..wh..opq":
                 whiteouts.append(("opaque", path.parent.as_posix()))
@@ -977,16 +983,21 @@ def open_oci_filesystems(
     files, _ = _index_tar_member(outer, limits)
     with ExitStack() as stack:
         images: list[OciFilesystem] = []
+        budget = _OciBudget(
+            limits.max_total_bytes, limits.max_members, limits.max_total_bytes, limits.max_members
+        )
 
         def expanded_layers(
             descriptors: list[tuple[str, PayloadMember, str]],
         ) -> list[tuple[str, PayloadMember, str]]:
-            remaining = limits.max_total_bytes
+            if len(descriptors) > budget.layers:
+                raise PayloadError("OCI layer count limit reached")
+            budget.layers -= len(descriptors)
             result = []
             for layer_id, member, media_type in descriptors:
-                expanded = _spool_layer(stack, member, media_type, remaining)
+                expanded = _spool_layer(stack, member, media_type, budget.expanded_bytes)
                 if expanded.metadata.get("expanded"):
-                    remaining -= expanded.size
+                    budget.expanded_bytes -= expanded.size
                 result.append((layer_id, expanded, media_type))
             return result
 
@@ -998,7 +1009,7 @@ def open_oci_filesystems(
                 layer_names = (
                     manifest_entry.get("Layers") if isinstance(manifest_entry, dict) else None
                 )
-                if not isinstance(layer_names, list):
+                if not isinstance(layer_names, list) or len(layer_names) > limits.max_members:
                     raise PayloadError("invalid Docker layer list")
                 descriptors = []
                 for name in layer_names:
@@ -1008,7 +1019,7 @@ def open_oci_filesystems(
                     descriptors.append(
                         (safe, files[safe], "application/vnd.oci.image.layer.v1.tar")
                     )
-                image = _apply_indexed_layers(expanded_layers(descriptors), limits)
+                image = _apply_indexed_layers(expanded_layers(descriptors), limits, budget)
                 images.append(
                     OciFilesystem(image.members, image.history, image.gaps, f"docker:{index}")
                 )
@@ -1059,7 +1070,7 @@ def open_oci_filesystems(
                     resolve(child, depth + 1)
                 return
             layer_rows = manifest.get("layers") if isinstance(manifest, dict) else None
-            if not isinstance(layer_rows, list):
+            if not isinstance(layer_rows, list) or len(layer_rows) > limits.max_members:
                 raise PayloadError("invalid OCI manifest layers")
             layers = []
             for row in layer_rows:
@@ -1083,7 +1094,7 @@ def open_oci_filesystems(
                 if _member_sha256(files[blob]) != layer_hash:
                     raise PayloadError("OCI layer digest mismatch")
                 layers.append((layer_digest, files[blob], media_type))
-            image = _apply_indexed_layers(expanded_layers(layers), limits)
+            image = _apply_indexed_layers(expanded_layers(layers), limits, budget)
             images.append(OciFilesystem(image.members, image.history, image.gaps, digest))
 
         for descriptor in manifests:

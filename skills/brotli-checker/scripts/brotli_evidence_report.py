@@ -636,6 +636,16 @@ def verify_report_envelope(
     if report.get("schema_version") != envelope.report_schema_version:
         msg = "Baseline report schema does not match its evidence envelope"
         raise ValueError(msg)
+    derived = build_envelope(
+        report,
+        scanner=envelope.scanner,
+        catalogs=envelope.catalogs,
+        feeds=envelope.feeds,
+        optional_tools=envelope.optional_tools,
+    )
+    if derived != envelope:
+        msg = "Baseline report derived evidence does not match its evidence envelope"
+        raise ValueError(msg)
     return report, envelope
 
 

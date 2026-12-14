@@ -1,6 +1,6 @@
 # Contributing
 
-Use Python 3.12–3.15 and [uv](https://docs.astral.sh/uv/) 0.13.5 or later. The
+Use Python 3.12–3.15 and [uv](https://docs.astral.sh/uv/) 0.13.15 or later. The
 default scanner uses only the standard library; source discovery uses pinned
 Trailmark. Optional FLIRT uses the pinned `flirt` extra on Python 3.12-3.14.
 Development, security, and mutation tools are separate locked groups.
@@ -20,6 +20,9 @@ applies formatting and lint fixes. The offline test suite runs on Python
 3.12–3.15 in Linux CI and Python 3.12 on macOS, with an 80% combined line and
 branch coverage floor.
 
+Each pytest process creates and removes its own default temporary root. Pass
+`--basetemp` explicitly to retain a chosen root for debugging.
+
 `make security` runs zizmor's offline pedantic workflow checks and pip-audit
 against the complete hashed lockfile export, including optional extras. Advisory
 queries require network access.
@@ -31,6 +34,12 @@ releases. Only `tests/known_answers/{CMakeLists.txt,answers.json}` is committed;
 downloaded dependencies and build metadata stay in the ignored `.deps/` folder.
 Their known scan answers cover pristine and modified vulnerable/fixed sources.
 The ordinary offline suite skips these cases until dependencies are populated.
+
+To check error-string backport indicators against hardened shared libraries
+built from all six releases, run
+`BROTLI_TEST_SOURCES=tests/known_answers/.deps uv run --locked pytest tests/test_binary_backports.py --no-cov`.
+This compiles trusted sources with the local `cc` and never executes the output.
+
 CI runs one mutation shard per scanner module; the largest modules use three
 interaction-safe operator groups. The shard wrapper proves that their combined
 semantic population exactly equals pytest-gremlins' default five-operator
@@ -323,7 +332,7 @@ them.
 
 - **Node:** `make verify-node-fetch` checks built-in fetch, including an identity
   header and redirect, and records calls to Node's Brotli wrapper. Use a runtime
-  that provides built-in fetch; CI uses Node 24.22.1.
+  that provides built-in fetch; CI uses Node 24.24.0.
 - **Electron:** use an independently obtained, checksum-verified runtime embedding
   Node 24.5 or newer, with OpenSSL on PATH:
 
