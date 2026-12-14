@@ -140,7 +140,11 @@ jobs:
           - module: brotli_evidence_report
             shard: all
           - module: brotli_flirt
-            shard: all
+            shard: comparison
+          - module: brotli_flirt
+            shard: arithmetic-boundary
+          - module: brotli_flirt
+            shard: boolean-return
           - module: brotli_inventory
             shard: comparison
           - module: brotli_inventory

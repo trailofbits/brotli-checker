@@ -41,8 +41,9 @@ built from all six releases, run
 This compiles trusted sources with the local `cc` and never executes the output.
 
 CI runs one mutation shard per scanner module; the largest modules use three
-interaction-safe operator groups. The shard wrapper proves that their combined
-semantic population exactly equals pytest-gremlins' default five-operator
+interaction-safe operator groups. FLIRT uses these groups to keep its complete
+mutation run within each job's 15-minute limit. The shard wrapper proves that the
+combined semantic population exactly equals pytest-gremlins' default five-operator
 population, then binds the source and report hashes in an adjacent manifest.
 The aggregate gate requires the complete maintained shard plan. Branch pushes are
 checked through pull requests; main pushes are checked directly, avoiding

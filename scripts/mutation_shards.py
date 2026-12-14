@@ -25,6 +25,7 @@ SPLIT_MODULES = frozenset(
         "brotli_binary_graph",
         "brotli_binary_layout",
         "brotli_debug_companions",
+        "brotli_flirt",
         "brotli_inventory",
         "brotli_package_provenance",
         "brotli_payloads",
