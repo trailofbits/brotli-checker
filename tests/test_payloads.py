@@ -691,6 +691,82 @@ def test_production_oci_reader_spools_only_compressed_layer_for_context_lifetime
         assert member.read() == b"visible"
 
 
+def multi_image_archive(layer, layout, *, layer_count=1):
+    if layout == "docker":
+        manifest = json.dumps([{"Layers": ["layer.tar"] * layer_count}] * 2).encode()
+        return tar_bytes([("manifest.json", manifest, "file"), ("layer.tar", layer, "file")])
+    layer_hash = payloads.hashlib.sha256(layer).hexdigest()
+    entries = [
+        ("oci-layout", b'{"imageLayoutVersion":"1.0.0"}', "file"),
+        (f"blobs/sha256/{layer_hash}", layer, "file"),
+    ]
+    descriptors = []
+    for index in range(2):
+        manifest = json.dumps(
+            {
+                "schemaVersion": 2,
+                "annotations": {"image": str(index)},
+                "layers": [
+                    {
+                        "mediaType": "application/vnd.oci.image.layer.v1.tar",
+                        "digest": f"sha256:{layer_hash}",
+                        "size": len(layer),
+                    }
+                ]
+                * layer_count,
+            }
+        ).encode()
+        manifest_hash = payloads.hashlib.sha256(manifest).hexdigest()
+        entries.append((f"blobs/sha256/{manifest_hash}", manifest, "file"))
+        descriptors.append({"digest": f"sha256:{manifest_hash}", "size": len(manifest)})
+    entries.append(("index.json", json.dumps({"manifests": descriptors}).encode(), "file"))
+    return tar_bytes(entries)
+
+
+@pytest.mark.parametrize("layout", ["docker", "oci"])
+def test_production_oci_expansion_budget_is_shared_by_all_images(layout):
+    layer = tar_bytes([("app/file", b"visible", "file")])
+    archive = multi_image_archive(gzip.compress(layer), layout)
+    limits = payloads.PayloadLimits(max_total_bytes=len(layer) + 100)
+    with (
+        pytest.raises(payloads.PayloadError, match="total-byte limit"),
+        payloads.open_oci_filesystems(archive, limits),
+    ):
+        pass
+
+
+@pytest.mark.parametrize("layout", ["docker", "oci"])
+def test_production_oci_member_budget_is_shared_by_all_images(layout):
+    layer = tar_bytes([(f"app/{index}", b"x", "file") for index in range(5)])
+    archive = multi_image_archive(layer, layout)
+    with (
+        pytest.raises(payloads.PayloadError, match="member count limit"),
+        payloads.open_oci_filesystems(archive, payloads.PayloadLimits(max_members=7)),
+    ):
+        pass
+
+
+@pytest.mark.parametrize("layout", ["docker", "oci"])
+def test_production_oci_member_bytes_are_shared_by_all_images(layout):
+    layer = tar_bytes([("app/file", b"x" * 8000, "file")])
+    archive = multi_image_archive(layer, layout)
+    with (
+        pytest.raises(payloads.PayloadError, match="cumulative member-byte limit"),
+        payloads.open_oci_filesystems(archive, payloads.PayloadLimits(max_total_bytes=12_000)),
+    ):
+        pass
+
+
+@pytest.mark.parametrize("layout", ["docker", "oci"])
+def test_production_oci_layer_count_is_shared_even_for_empty_layers(layout):
+    archive = multi_image_archive(tar_bytes([]), layout, layer_count=4)
+    with (
+        pytest.raises(payloads.PayloadError, match="layer count limit"),
+        payloads.open_oci_filesystems(archive, payloads.PayloadLimits(max_members=7)),
+    ):
+        pass
+
+
 def test_production_oci_reader_applies_whiteouts_before_exposing_members():
     first = tar_bytes([("app/old", b"old", "file"), ("dir/a", b"a", "file")])
     second = tar_bytes(

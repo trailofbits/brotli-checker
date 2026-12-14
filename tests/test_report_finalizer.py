@@ -84,6 +84,41 @@ def test_finalizer_rejects_tampered_and_prefinalized_reports():
         finalize(baseline)
 
 
+def test_finalizer_rejects_finding_list_not_derived_from_baseline():
+    baseline = finalize(report(findings=[])).report
+    current = report(findings=[finding("/scope/new", "vulnerable_source")])
+    baseline["evidence_envelope"]["findings"] = finalize(current).report["evidence_envelope"][
+        "findings"
+    ]
+
+    with pytest.raises(ValueError, match="derived evidence"):
+        finalize(current, baseline=baseline, fail_policy="new_affected")
+
+
+@pytest.mark.parametrize(
+    ("field", "replacement"),
+    [
+        ("roots", ["/other"]),
+        ("limits", {"max_files": 11, "max_file_bytes": None}),
+        ("findings", []),
+        ("relation_fingerprints", ["a" * 64]),
+        ("gap_fingerprints", ["b" * 64]),
+    ],
+)
+def test_baseline_derived_fields_are_bound_to_report(field, replacement):
+    baseline = finalize(report(findings=[finding("/scope/a")])).report
+    baseline["evidence_envelope"][field] = replacement
+    with pytest.raises(ValueError, match="derived evidence"):
+        verify_report_envelope(baseline)
+
+
+def test_baseline_coverage_is_bound_to_report():
+    baseline = finalize(report()).report
+    baseline["evidence_envelope"]["coverage"]["bytes_read"] += 1
+    with pytest.raises(ValueError, match="derived evidence"):
+        verify_report_envelope(baseline)
+
+
 def test_identity_helpers_hash_supplied_bytes_only():
     evidence = subject.evidence_identity("catalog", "fixture", b"bytes")
     tool = subject.tool_identity("tool", "1", b"binary")
