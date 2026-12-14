@@ -19,6 +19,9 @@ applies formatting and lint fixes. The offline test suite runs on Python
 3.12–3.15 in Linux CI and Python 3.12 on macOS, with an 80% combined line and
 branch coverage floor.
 
+Each pytest process creates and removes its own default temporary root. Pass
+`--basetemp` explicitly to retain a chosen root for debugging.
+
 `make security` runs zizmor's offline pedantic workflow checks and pip-audit
 against the complete hashed lockfile export. Advisory queries require network
 access.
