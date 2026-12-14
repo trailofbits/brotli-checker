@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from brotli_inventory import Inventory
     from brotli_report_finalizer import FinalizationIdentities, FinalizedReport
 
-SCANNER_VERSION = "0.3.0"
+SCANNER_VERSION = "0.4.0"
 MAX_FEED_BYTES = 64 * 1024 * 1024
 OUTPUT_OPTIONS = frozenset({"json", "sarif", "baseline", "fail_on", "roots"})
 
