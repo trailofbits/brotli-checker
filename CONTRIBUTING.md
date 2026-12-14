@@ -19,6 +19,9 @@ applies formatting and lint fixes. The offline test suite runs on Python
 3.12–3.15 in Linux CI and Python 3.12 on macOS, with an 80% combined line and
 branch coverage floor.
 
+Each pytest process creates and removes its own default temporary root. Pass
+`--basetemp` explicitly to retain a chosen root for debugging.
+
 `make security` runs zizmor's offline pedantic workflow checks and pip-audit
 against the complete hashed lockfile export. Advisory queries require network
 access.
@@ -30,6 +33,12 @@ releases. Only `tests/known_answers/{CMakeLists.txt,answers.json}` is committed;
 downloaded dependencies and build metadata stay in the ignored `.deps/` folder.
 Their known scan answers cover pristine and modified vulnerable/fixed sources.
 The ordinary offline suite skips these cases until dependencies are populated.
+
+To check error-string backport indicators against hardened shared libraries
+built from all six releases, run
+`BROTLI_TEST_SOURCES=tests/known_answers/.deps uv run --locked pytest tests/test_binary_backports.py --no-cov`.
+This compiles trusted sources with the local `cc` and never executes the output.
+
 CI runs one mutation shard per scanner module, then checks disjoint reports
 and complete module coverage at a single aggregate gate. Branch pushes are
 checked through pull requests; main pushes are checked directly, avoiding

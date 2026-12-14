@@ -14,7 +14,7 @@ import brotli_inventory as scanner
 import pytest
 from brotli_binary_data import file_data
 from test_binary_inventory import run_scan
-from test_binary_match import elf, reference
+from test_binary_match import elf, reference, write_catalog
 
 
 @pytest.mark.parametrize(
@@ -166,16 +166,19 @@ def test_independent_code_and_signature_limits_both_reach_coverage_gaps(monkeypa
 def test_both_clis_preserve_recognition_without_claiming_fixed_version(tmp_path):
     path = tmp_path / "renamed.wasm"
     path.write_bytes(b"\0asm\x01\0\0\0" + signatures.SIGNATURES["command_lut_le"])
+    catalog = write_catalog(tmp_path, [reference()])
     output = io.StringIO()
     with contextlib.redirect_stdout(output):
-        code = scanner.main([str(path), "--brotli-version", "1.2.1", "--json"])
+        code = scanner.main(
+            [str(path), "--code-references", str(catalog), "--brotli-version", "1.2.1", "--json"]
+        )
     report = json.loads(output.getvalue())
     assert code == 3
     assert report["user_summary"]["status"] == "decoder_detected_patch_unresolved"
     item = report["findings"][0]
     assert item["kind"] == "decoder_data_signature"
     assert item["patch_status"] == "unknown"
-    binary = json.loads(run_scan(path).stdout)["findings"][0]
+    binary = json.loads(run_scan(path, "--code-references", catalog).stdout)["findings"][0]
     assert binary["recognition"] == item["evidence"]["recognition"]
     assert binary["detection_status"] == "decoder_tables_detected"
 

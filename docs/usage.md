@@ -200,6 +200,14 @@ reports "Brotli decoder tables detected; patch review required" and retains exit
 3 unless stronger affected evidence applies. A nonmatch is not proof of absence.
 See [stable signatures and their validation](../skills/brotli-checker/references/binary-signatures.md).
 
+`recognition.backport_markers` records complete sets of block-switch error
+strings introduced with the fix, in the 1.0.x or 1.1+ spelling. These can flag
+a possible vendor backport despite an old decoder version. Reports then show
+"Possible Brotli backport needs verification"; the version warning retains exit
+1. Strings alone cannot prove the control-flow fix or clear other copies.
+Use the recorded offsets to inspect error propagation and verify vendor build
+records. Missing markers do not prove that a build is affected.
+
 ELF signatures are restricted to load segments. PE/Mach-O/WASM signatures are
 file-content evidence only, explicitly not loader validated; they can identify
 embedded data without proving executable use. Malformed ELF scoping reports a
