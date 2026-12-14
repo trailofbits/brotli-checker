@@ -1,27 +1,57 @@
 # Changelog
 
-## Unreleased
+## [Unreleased]
 
-- Validate report-derived baseline evidence before comparison and fail-policy
-  evaluation. Enforce Docker/OCI expansion, layer, and member budgets across all
-  images in an archive.
-- Add explicit optional FLIRT function recognition with a reproducible, hash-bound
-  Brotli PAT corpus, full-function masked verification, ambiguity handling, and
-  bounded sparse executable-range scanning. Function identity remains separate
-  from patch state; unavailable requested backends produce coverage gaps.
-- Add trusted ELF-object FLIRT generation/merge tooling, provenance and collision
-  checks, real-backend tests, and a prioritized defensive extension roadmap.
+## [0.4.0] - 2026-12-14
+
+- Enable automatic FLIRT function recognition and bounded code-reference graphs.
+  Verify complete masked function patterns from a reproducible Brotli corpus,
+  and report ambiguity and coverage limits. Function recognition alone does not
+  establish patch state.
+- Validate file-backed evidence in PE, Mach-O, universal Mach-O, and WebAssembly
+  binaries alongside ELF. Preserve the ownership of each executable mapping and
+  architecture slice.
+- Add qualified native component profiles and exact artifact references from
+  affected/fixed source builds. A fixed component does not clear other copies
+  in the same binary.
+- Qualify WebAssembly patch evidence through independently reproduced source
+  builds and complete module identities. Partial function matches remain review
+  leads.
+- Verify explicitly supplied debug companions, PDB/dSYM symbol exports, and
+  imported disassembly evidence against the scanned artifacts and their executable
+  ranges.
+- Add bounded readers for Debian and RPM packages, cpio and zstd payloads, and
+  Docker/OCI images. Apply image whiteouts and preserve final filesystem ownership
+  without extracting files. Enforce expansion, layer, and member budgets across
+  every image in an archive.
+- Track package provenance, vendor assertions, and provider candidates within
+  scanned namespaces. Package and version claims remain separate from code
+  qualification and runtime selection.
+- Verify supplied DSSE/in-toto, CycloneDX JSF, and Sigstore evidence under explicit
+  trust policies. Authenticated provenance does not establish a code fix.
+- Bind supplied runtime observations to exact namespace, path, and artifact hash
+  identities. Preserve uncertainty about collector authenticity, deployment,
+  reachability, and missing observations.
+- Add reproducibility envelopes, baseline comparisons for compatible scan
+  scopes, SARIF, and explicit failure policies. Reject baseline envelope fields
+  that do not match the underlying report.
+- Report complete block-switch error-string sets alongside decoder tables as
+  possible backport evidence, with offsets, mapping scope, and review guidance.
+  Preserve version warnings and affected-copy precedence; error-code metadata
+  does not establish the control-flow fix.
 - Upgrade source discovery to Trailmark 0.10.0, including its C-family node IDs
   and resolved Undici fetch aliases. Refresh stored C-family IDs and configured
   entrypoints when upgrading.
-- Refresh the remaining compatible locked dependencies and pin CI to uv
-  0.13.15 and Node 24.24.0.
-- Report complete block-switch error-string sets alongside decoder tables as
-  possible backport evidence, with offsets, mapping scope, and specific review
-  guidance. Preserve version warnings and affected-copy precedence; error-code
-  metadata does not establish the control-flow fix.
-- Update locked filelock to 4.3.0 to resolve the dependency audit failure, and
-  incorporate the pending development-tool and SHA-pinned Actions updates.
+- Harden external tool execution with bounded output, time limits, and process
+  cleanup across supported hosts. Keep sparse reads and evidence hashing portable.
+- Add native reference generation and qualification workflows, bounded Atheris
+  campaigns, and LLVM/LIEF parser comparisons. Verify that mutation shards cover
+  the complete default population, and split FLIRT checks to avoid CI job timeouts.
+- Isolate pytest temporary roots and bound binary indicator iteration to keep
+  scanner and mutation runs reliable.
+- Resolve the dependency audit failure with filelock 4.3.0, refresh the compatible
+  locked dependencies, and pin CI to uv 0.13.15, Node 24.24.0, and reviewed Actions
+  commit SHAs.
 
 ## [0.3.0] - 2026-10-27
 
@@ -95,6 +125,8 @@
 - Include offline source and dependency inventory, source fingerprints, AArch64
   ELF decoder fingerprints, and bounded binary disassembly review.
 
+[Unreleased]: https://github.com/trailofbits/brotli-checker/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/trailofbits/brotli-checker/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/trailofbits/brotli-checker/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/trailofbits/brotli-checker/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/trailofbits/brotli-checker/compare/v0.1.0...v0.1.1
