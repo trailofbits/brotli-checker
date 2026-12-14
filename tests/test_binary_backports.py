@@ -13,7 +13,7 @@ import brotli_inventory as scanner
 import pytest
 from brotli_binary_match import CodeReference
 from test_binary_inventory import run_scan
-from test_binary_match import elf, reference
+from test_binary_match import elf, reference, write_catalog
 from test_binary_metadata import elf_with_symbols, encoded_version, x86_return
 
 # Independently transcribed from the reviewed decode.h error-code list. These
@@ -82,7 +82,8 @@ def test_marker_overlap_chunk_boundaries_and_file_only_scope(tmp_path, monkeypat
     data = b"\0asm" + TABLE
     data += bytes(127 - len(data) % 128) + error_strings()
     path.write_bytes(data)
-    result = run_scan(path)
+    catalog = write_catalog(tmp_path, [reference(machine=62)])
+    result = run_scan(path, "--code-references", catalog)
     binary = json.loads(result.stdout)["findings"][0]
     recognition = binary["recognition"]
     assert recognition["scope"] == "file_bytes_not_loader_validated"
@@ -90,7 +91,7 @@ def test_marker_overlap_chunk_boundaries_and_file_only_scope(tmp_path, monkeypat
     assert all("virtual_addresses" not in row for row in recognition["backport_markers"])
     output = io.StringIO()
     with contextlib.redirect_stdout(output):
-        assert scanner.main([str(path), "--json"]) == 3
+        assert scanner.main([str(path), "--code-references", str(catalog), "--json"]) == 3
     report = json.loads(output.getvalue())
     assert report["findings"][0]["evidence"]["recognition"] == recognition
     assert "possible backport" in scanner.render_text(report)
@@ -117,9 +118,10 @@ def test_old_version_with_markers_gets_backport_guidance_and_keeps_warning(tmp_p
             [{"name": "BrotliDecoderVersion", "size": len(code)}],
         )
     )
+    catalog = write_catalog(tmp_path, [reference(machine=62)])
     output = io.StringIO()
     with contextlib.redirect_stdout(output):
-        assert scanner.main([str(target), "--json"]) == 1
+        assert scanner.main([str(target), "--code-references", str(catalog), "--json"]) == 1
     report = json.loads(output.getvalue())
     finding = report["findings"][0]
     assert report["user_summary"]["title"] == "Possible Brotli backport needs verification"
@@ -127,7 +129,7 @@ def test_old_version_with_markers_gets_backport_guidance_and_keeps_warning(tmp_p
     assert len(finding["evidence"]["recognition"]["backport_markers"]) == 4
     assert "reports Brotli 1.2.0; possible backport found" in scanner.render_text(report)
     assert "partial backport" in scanner.render_text(report)
-    binary = json.loads(run_scan(target).stdout)["findings"][0]
+    binary = json.loads(run_scan(target, "--code-references", catalog).stdout)["findings"][0]
     assert binary["patch_status"] == "potentially_vulnerable"
     assert binary["recognition"] == finding["evidence"]["recognition"]
 

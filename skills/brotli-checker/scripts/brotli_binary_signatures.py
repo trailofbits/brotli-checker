@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 import struct
 from bisect import bisect_right
+from heapq import merge
 from typing import TYPE_CHECKING
 
 from brotli_binary_match import elf_header, file_backed_ranges, program_headers
@@ -80,21 +81,29 @@ def command_table(byteorder: str) -> bytes:
     return b"".join(rows)
 
 
+ERROR_SIGNATURES = {
+    name: value for strings in ERROR_STRING_SETS.values() for name, value in strings.items()
+}
 SIGNATURES = {
     **CODE_LENGTH_TABLES,
     "command_lut_le": command_table("<"),
     "command_lut_be": command_table(">"),
-    **{name: value for strings in ERROR_STRING_SETS.values() for name, value in strings.items()},
+    **ERROR_SIGNATURES,
 }
 ANCHORS = re.compile(
     b"|".join(
-        b"(?P<"
-        + name.encode()
-        + b">"
-        # Leave shared NUL terminators available to the next string's anchor.
-        + re.escape(value[:-1] if name.startswith("error_") else value[:ANCHOR_BYTES])
-        + b")"
+        b"(?P<" + name.encode() + b">" + re.escape(value[:ANCHOR_BYTES]) + b")"
         for name, value in SIGNATURES.items()
+        if name not in ERROR_SIGNATURES
+    )
+)
+# Text anchors skip zero padding efficiently and leave shared NULs unconsumed.
+# Full signature verification below still requires both NUL boundaries.
+ERROR_ANCHORS = re.compile(
+    b"|".join(
+        # A literal before the group enables the regex's first-byte search filter.
+        re.escape(value[1:2]) + b"(?P<" + name.encode() + b">" + re.escape(value[2:-1]) + b")"
+        for name, value in ERROR_SIGNATURES.items()
     )
 )
 
@@ -122,7 +131,9 @@ def scan_tables(data: Buffer, ranges: list[tuple[int, int]]) -> tuple[dict, bool
     for start, end in union:
         for position in range(start, end, CHUNK_BYTES):
             chunk = data[position : min(end, position + CHUNK_BYTES + ANCHOR_BYTES - 1)]
-            for match in ANCHORS.finditer(chunk):
+            for match in merge(
+                ANCHORS.finditer(chunk), ERROR_ANCHORS.finditer(chunk), key=lambda row: row.start()
+            ):
                 if match.start() >= CHUNK_BYTES:
                     continue
                 name = match.lastgroup or ""
@@ -132,7 +143,7 @@ def scan_tables(data: Buffer, ranges: list[tuple[int, int]]) -> tuple[dict, bool
                 if candidates > MAX_CANDIDATES:
                     return found, True
                 signature = SIGNATURES[name]
-                offset = position + match.start()
+                offset = position + match.start() - int(name in ERROR_SIGNATURES)
                 owner = bisect_right(starts, offset) - 1
                 if (
                     owner >= 0
