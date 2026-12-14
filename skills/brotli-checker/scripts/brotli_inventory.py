@@ -310,14 +310,12 @@ def binary_indicators(data: Buffer) -> list[str]:
     overlap = max(map(len, BINARY_SYMBOLS)) - 1
     for start, size in ranges:
         tail = b""
-        position = start
         stop = start + size
-        while position < stop:
+        for position in range(start, stop, INDICATOR_CHUNK_BYTES):
             chunk = data[position : min(position + INDICATOR_CHUNK_BYTES, stop)]
             candidate = tail + chunk
             found.update(match.group() for match in BINARY_INDICATOR_PATTERN.finditer(candidate))
             tail = candidate[-overlap:]
-            position += len(chunk)
     return [symbol.decode("ascii") for symbol in BINARY_SYMBOLS if symbol in found]
 
 

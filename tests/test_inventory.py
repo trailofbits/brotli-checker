@@ -47,6 +47,24 @@ def linked_elf(payload: bytes) -> bytes:
     return header + program + payload
 
 
+@pytest.mark.parametrize("payload", [b"", b"prefix-BrotliDecoderDecompress-suffix"])
+def test_binary_indicator_chunks_make_bounded_forward_progress(monkeypatch, payload):
+    class ForwardBytes(bytes):
+        position = 0
+
+        def __getitem__(self, key):
+            assert isinstance(key, slice)
+            assert key.start == self.position
+            assert key.start < key.stop <= len(self)
+            self.position = key.stop
+            return super().__getitem__(key)
+
+    monkeypatch.setattr(inventory, "INDICATOR_CHUNK_BYTES", 7)
+    data = ForwardBytes(payload)
+    assert inventory.binary_indicators(data) == (["BrotliDecoderDecompress"] if payload else [])
+    assert data.position == len(data)
+
+
 def tar_bytes(name, content):
     stream = io.BytesIO()
     with tarfile.open(fileobj=stream, mode="w") as archive:
