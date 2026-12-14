@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Validate report-derived baseline evidence before comparison and fail-policy
+  evaluation. Enforce Docker/OCI expansion, layer, and member budgets across all
+  images in an archive.
 - Add explicit optional FLIRT function recognition with a reproducible, hash-bound
   Brotli PAT corpus, full-function masked verification, ambiguity handling, and
   bounded sparse executable-range scanning. Function identity remains separate

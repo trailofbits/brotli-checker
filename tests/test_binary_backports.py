@@ -15,6 +15,7 @@ from brotli_binary_match import CodeReference
 from test_binary_inventory import run_scan
 from test_binary_match import elf, reference, write_catalog
 from test_binary_metadata import elf_with_symbols, encoded_version, x86_return
+from test_binary_signatures import wasm_data
 
 # Independently transcribed from the reviewed decode.h error-code list. These
 # strings are contiguous here to exercise shared NUL terminators and overlap.
@@ -76,22 +77,27 @@ def test_marker_names_require_nul_boundaries_and_loaded_bytes(prefixed):
     assert not limited
 
 
-def test_marker_overlap_chunk_boundaries_and_file_only_scope(tmp_path, monkeypatch):
+def test_marker_overlap_chunk_boundaries_and_wasm_data_scope(tmp_path, monkeypatch):
     monkeypatch.setattr(signatures, "CHUNK_BYTES", 128)
     path = tmp_path / "decoder.wasm"
-    data = b"\0asm" + TABLE
-    data += bytes(127 - len(data) % 128) + error_strings()
+    payload = TABLE + bytes(126 - len(TABLE) % 128) + error_strings()
+    data = wasm_data(payload)
     path.write_bytes(data)
     catalog = write_catalog(tmp_path, [reference(machine=62)])
     result = run_scan(path, "--code-references", catalog)
     binary = json.loads(result.stdout)["findings"][0]
     recognition = binary["recognition"]
-    assert recognition["scope"] == "file_bytes_not_loader_validated"
+    assert recognition["scope"] == "loader_data_ranges"
     assert len(recognition["backport_markers"]) == 4
     assert all("virtual_addresses" not in row for row in recognition["backport_markers"])
     output = io.StringIO()
     with contextlib.redirect_stdout(output):
-        assert scanner.main([str(path), "--code-references", str(catalog), "--json"]) == 3
+        assert (
+            scanner.main(
+                [str(path), "--code-references", str(catalog), "--no-flirt", "--no-xrefs", "--json"]
+            )
+            == 3
+        )
     report = json.loads(output.getvalue())
     assert report["findings"][0]["evidence"]["recognition"] == recognition
     assert "possible backport" in scanner.render_text(report)

@@ -40,8 +40,11 @@ built from all six releases, run
 `BROTLI_TEST_SOURCES=tests/known_answers/.deps uv run --locked pytest tests/test_binary_backports.py --no-cov`.
 This compiles trusted sources with the local `cc` and never executes the output.
 
-CI runs one mutation shard per scanner module, then checks disjoint reports
-and complete module coverage at a single aggregate gate. Branch pushes are
+CI runs one mutation shard per scanner module; the largest modules use three
+interaction-safe operator groups. The shard wrapper proves that their combined
+semantic population exactly equals pytest-gremlins' default five-operator
+population, then binds the source and report hashes in an adjacent manifest.
+The aggregate gate requires the complete maintained shard plan. Branch pushes are
 checked through pull requests; main pushes are checked directly, avoiding
 duplicate PR/push mutation runs. The gate requires at least an 80% score,
 results from every scanner module, and no errors or skipped files. Only the
@@ -55,6 +58,9 @@ select the full suite; timeout detections must pass the harness's solo rerun
 and unmutated control confirmation.
 
 Keep tests on the normal Python import path so mutation instrumentation runs.
+Give binary and archive parameter sets short, explicit pytest IDs: gremlins
+reselects collected node IDs, and byte-derived IDs can be too large or invalid
+when passed back to pytest.
 Load large compiled-reference catalogs lazily in optional build tests. Source/reporting
 CLI tests should use a small explicit catalog; dedicated packaged-catalog and linked
 binary tests retain full corpus checks. Eager import-time loads inflate every mutant

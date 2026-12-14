@@ -44,7 +44,16 @@ def test_reported_versions_warn_but_never_clear_binaries(
     output = io.StringIO()
     with contextlib.redirect_stdout(output):
         assert (
-            scanner.main([str(target), "--code-references", str(code_catalog), "--json"])
+            scanner.main(
+                [
+                    str(target),
+                    "--code-references",
+                    str(code_catalog),
+                    "--no-flirt",
+                    "--no-xrefs",
+                    "--json",
+                ]
+            )
             == exit_code
         )
     report = json.loads(output.getvalue())
@@ -107,7 +116,16 @@ def test_metadata_work_limit_records_gap_and_preserves_partial_evidence(
     output = io.StringIO()
     with contextlib.redirect_stdout(output):
         assert (
-            scanner.main([str(target), "--code-references", str(code_catalog), "--json"])
+            scanner.main(
+                [
+                    str(target),
+                    "--code-references",
+                    str(code_catalog),
+                    "--no-flirt",
+                    "--no-xrefs",
+                    "--json",
+                ]
+            )
             == exit_code
         )
     report = json.loads(output.getvalue())
