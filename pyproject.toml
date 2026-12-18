@@ -12,7 +12,7 @@ dependencies = []
 flirt = ["python-flirt==0.10.2; python_version < '3.15'"]
 analysis = [
     "capstone==5.0.9",
-    "cryptography==50.0.2",
+    "cryptography==51.0.1",
     "pyelftools==0.33",
     "rfc8785==0.1.4",
     "zstandard==0.25.0",
